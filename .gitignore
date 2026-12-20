@@ -1,63 +1,48 @@
-# Environment secrets
-.env
-.env.*
-**/.env
-**/.env.*
-!.env.example
-!**/.env.example
-**/.envrc
-**/.npmrc
+# See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
 
-# Local credentials and signing material
-**/secrets/
-**/.secrets/
-*.pem
-*.key
-*.p12
-*.pfx
-*.jks
+# dependencies
+/node_modules
 
-# Dependencies
-node_modules/
-**/node_modules/
+# next.js
+/.next/
+/out/
 
-# Next.js
-.next/
-**/.next/
-out/
-build/
-dist/
-coverage/
+# production
+/build
 
-# Vercel
-.vercel/
-**/.vercel/
-
-# Supabase local state
-**/supabase/.temp/
-
-# Archives
-*.zip
-
-# Build and cache
-*.tsbuildinfo
-__pycache__/
-*.py[cod]
-.pytest_cache/
-.venv/
-venv/
-
-# Logs
-*.log
+# debug
 npm-debug.log*
 yarn-debug.log*
-pnpm-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
 
-# Temporary and editor files
-*.tmp
-*.temp
-*.swp
-*.bak
-*~
-.DS_Store
-Thumbs.db
+# env files
+.env*
+
+# vercel
+.vercel
+
+# typescript
+*.tsbuildinfo
+next-env.d.ts
+.vercel
+
+# Ignore generated files at any directory level
+**/node_modules/
+**/.next/
+**/.vercel/
+**/.env*
+**/*.tsbuildinfo
+
+# Supabase local temporary files
+supabase/.temp/
+**/supabase/.temp/
+.env*
+**/.env*
+node_modules/
+**/node_modules/
+.next/
+**/.next/
+.vercel/
+**/.vercel/
+*.tsbuildinfo
