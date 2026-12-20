@@ -43,10 +43,12 @@ export function ProductionAnalytics({ today, targets, userId }: { today: string;
   const [period, setPeriod] = useState('30');
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
+  const invalidRange = period === 'custom' && Boolean(from && to && from > to);
   const start = period === 'custom' ? (from || '2000-01-01') : subtractDays(today, Number(period) - 1);
   const end = period === 'custom' ? (to || today) : today;
-  const { data: saved = [], error } = useSWR(userId ? ['mtk-analytics', userId, start, end] : null, () => reports(start, end));
-  const { data: targetRows = [] } = useSWR(userId ? ['mtk-targets', userId, start, end] : null, () => loadTargets(start, end));
+  const { data: saved = [], error, isLoading } = useSWR(userId && !invalidRange ? ['mtk-analytics', userId, start, end] : null, () => reports(start, end));
+  const { data: targetRows = [] } = useSWR(userId && !invalidRange ? ['mtk-targets', userId, start, end] : null, () => loadTargets(start, end));
+  const analyticsReady = Boolean(userId) && !invalidRange && !isLoading && !error;
 
   const days = useMemo<Day[]>(() => saved.map(record => {
     const e = record.entries as Entries;
@@ -100,19 +102,20 @@ export function ProductionAnalytics({ today, targets, userId }: { today: string;
     ob: days.reduce((value, day) => value + day.equipmentOb[index], 0),
   }));
   const cards = [
-    { label: 'Coal production', value: fmt(totals.coal), unit: 'Ton', icon: Mountain },
-    { label: 'OB production', value: fmt(totals.ob), unit: 'Cum.', icon: Layers3 },
-    { label: 'Coal trips', value: fmt(totals.coalTrips), unit: 'trips', icon: Truck },
-    { label: 'OB trips', value: fmt(totals.obTrips), unit: 'trips', icon: Activity },
-    { label: 'Rainfall', value: totals.rain.toFixed(1), unit: 'MM', icon: CloudRain },
-    { label: 'Saved reports', value: String(days.length), unit: 'days', icon: Gauge },
+    { label: 'Coal production', value: analyticsReady ? fmt(totals.coal) : '—', unit: 'Ton', icon: Mountain },
+    { label: 'OB production', value: analyticsReady ? fmt(totals.ob) : '—', unit: 'Cum.', icon: Layers3 },
+    { label: 'Coal trips', value: analyticsReady ? fmt(totals.coalTrips) : '—', unit: 'trips', icon: Truck },
+    { label: 'OB trips', value: analyticsReady ? fmt(totals.obTrips) : '—', unit: 'trips', icon: Activity },
+    { label: 'Rainfall', value: analyticsReady ? totals.rain.toFixed(1) : '—', unit: 'MM', icon: CloudRain },
+    { label: 'Saved reports', value: analyticsReady ? String(days.length) : '—', unit: 'days', icon: Gauge },
   ];
 
   return <div className="analytics-content">
     <div className="demo-notice"><div><p>{userId ? 'Database-backed saved report analytics.' : 'Sign in to view database-backed analytics.'}</p></div><div className="range-controls"><label><CalendarDays/><select aria-label="Analytics date range" value={period} onChange={event => setPeriod(event.target.value)}><option value="7">Last 7 days</option><option value="30">Last 30 days</option><option value="90">Last 90 days</option><option value="custom">Custom range</option></select></label>{period === 'custom' && <><input aria-label="Start date" type="date" value={from} max={today} onChange={e => setFrom(e.target.value)} /><input aria-label="End date" type="date" value={to} max={today} onChange={e => setTo(e.target.value)} /></>}</div></div>
     {!userId && <div className="inline-alert warning"><Database/><span><strong>Sign-in required.</strong> Analytics are protected by Supabase report access policies.</span></div>}
     {error && <div className="inline-alert error"><Database/><span>Saved reports could not be loaded. No sample data is shown.</span></div>}
-    {!error && userId && saved.length === 0 && <div className="history-state"><Database/><h3>No saved reports in this range</h3><p>Analytics will appear after authorized reports are saved.</p></div>}
+    {invalidRange && <div className="inline-alert warning" role="alert"><CalendarDays/><span>Start date must be on or before end date.</span></div>}
+    {!invalidRange && !error && !isLoading && userId && saved.length === 0 && <div className="history-state"><Database/><h3>No saved reports in this range</h3><p>Analytics will appear after authorized reports are saved.</p></div>}
     <div className="kpi-grid">{cards.map(({ label, value, unit, icon: Icon }) => <article className="metric-card" key={label}><div className="metric-top"><span>{label}</span><Icon/></div><div className="metric-value">{value}<small>{unit}</small></div></article>)}</div>
     {days.length > 0 && <div className="chart-grid">
       <ChartCard title="Coal and OB production" subtitle="Daily totals from saved reports"><Plot><AreaChart data={days}><CartesianGrid stroke="#E7E8EC" vertical={false}/><XAxis dataKey="label" tickLine={false} axisLine={false} minTickGap={24}/><YAxis tickLine={false} axisLine={false} width={48}/><Tooltip formatter={(value, name) => [`${fmt(Number(value))} ${name === 'coal' ? 'Ton' : 'Cum.'}`, name === 'coal' ? 'Coal' : 'OB']}/><Area dataKey="coal" name="coal" type="monotone" stroke="#2444CF" fill="#DCE3FB"/><Area dataKey="ob" name="ob" type="monotone" stroke="#17191D" fill="#E7E8EC"/></AreaChart></Plot></ChartCard>

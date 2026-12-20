@@ -5,6 +5,17 @@
 **/.env.*
 !.env.example
 !**/.env.example
+**/.envrc
+**/.npmrc
+
+# Local credentials and signing material
+**/secrets/
+**/.secrets/
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
 
 # Dependencies
 node_modules/
@@ -15,6 +26,8 @@ node_modules/
 **/.next/
 out/
 build/
+dist/
+coverage/
 
 # Vercel
 .vercel/
@@ -29,11 +42,22 @@ build/
 # Build and cache
 *.tsbuildinfo
 __pycache__/
+*.py[cod]
 .pytest_cache/
 .venv/
 venv/
 
 # Logs
+*.log
 npm-debug.log*
 yarn-debug.log*
 pnpm-debug.log*
+
+# Temporary and editor files
+*.tmp
+*.temp
+*.swp
+*.bak
+*~
+.DS_Store
+Thumbs.db

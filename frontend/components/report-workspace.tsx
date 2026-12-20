@@ -62,17 +62,18 @@ export function ReportWorkspace({ today }: { today: string }) {
   const statusTone = report.busy ? 'saving' : report.dirty ? 'draft' : report.ready && report.saved ? 'saved' : 'idle';
   const saveDraft = () => {
     if (!user) { setAccessOpen(true); return; }
+    if (!['admin', 'operator'].includes(user.app_metadata.mtk_role ?? '')) return;
     if (report.ready) void report.persist(); else report.retry();
   };
   const changeEntry = (id: string, value: string) => {
-    if (report.ready && user) report.change(id, value);
+    if (report.ready && user && ['admin', 'operator'].includes(user.app_metadata.mtk_role ?? '')) report.change(id, value);
   };
   const openReport = (day: string, reportEntries: Entries) => { setDate(day); setSavedReport({ date: day, entries: reportEntries }); };
   const printReport = () => { if (savedReport) window.print(); };
 
   return <div className={`workspace ${collapsed ? 'is-collapsed' : ''}`}>
     <aside className="sidebar" aria-label="Main navigation">
-      <button className="brand" onClick={() => setView('Dashboard')} aria-label="Coal India Production Report dashboard"><Image className="brand-logo" src="/coal-india-logo.svg" alt="" width={36} height={42} priority/><span className="brand-copy"><strong>COAL INDIA</strong><small>PRODUCTION REPORT</small></span></button>
+      <button className="brand" onClick={() => setView('Dashboard')} aria-label="Coal India Production Report dashboard"><Image className="brand-logo" src="/coal-india-logo.svg" alt="" width={36} height={42}/><span className="brand-copy"><strong>COAL INDIA</strong><small>PRODUCTION REPORT</small></span></button>
       <div className="nav-caption">WORKSPACE</div>
       <nav className="side-nav">{sections.map(({ label, icon: Icon }) => <button key={label} title={label} aria-label={label} className={`nav-item ${view === label ? 'active' : ''}`} aria-current={view === label ? 'page' : undefined} onClick={() => { setView(label); setMobileMenu(false); }}><Icon/><span>{label}</span>{view === label && <i/>}</button>)}</nav>
       <div className="sidebar-bottom"><div className={`connection-dot ${report.ready ? 'connected' : ''}`}/><div className="connection-copy"><strong>Database</strong><span>{!isSupabaseConfigured ? 'Missing configuration' : !user ? 'Sign in to verify' : report.ready ? 'Connected' : report.status === 'Load failed' ? 'Schema unavailable' : 'Checking access'}</span></div><Database className="connection-icon"/></div>
@@ -104,11 +105,12 @@ function DashboardPage({ today, setView, targets, userId }: { today: string; set
 
 function DataEntryPage({ today, date, setDate, shift, setShift, entries, change, user, report, onSave, onSignIn, onPrint }: { today: string; date: string; setDate: (v: string) => void; shift: number; setShift: (v: number) => void; entries: Entries; change: (id: string, value: string) => void; user: User | null; report: ReturnType<typeof useProductionReport>; onSave: () => void; onSignIn: () => void; onPrint: () => void }) {
   const selected = shifts[shift];
+  const canWrite = Boolean(user && ['admin', 'operator'].includes(user.app_metadata.mtk_role ?? ''));
   const kpis = [{ name: 'Coal production', unit: 'Ton', value: total(entries, [shift], rows, 1), icon: Layers3 }, { name: 'OB production', unit: 'Cum.', value: total(entries, [shift], rows, 3), icon: Layers3 }, { name: 'Coal trips', unit: 'trips', value: total(entries, [shift], rows, 0), icon: Truck }, { name: 'OB trips', unit: 'trips', value: total(entries, [shift], rows, 2), icon: Gauge }];
   const completion = Math.min(100, Math.round(Object.values(entries).filter(v => v !== '').length / 159 * 100));
   const state = report.status;
   return <>
-    <div className="entry-toolbar"><label className="date-field"><CalendarDays/><span>Report date</span><input aria-label="Reporting date" type="date" value={date} max={today} onChange={event => { if (event.target.value && event.target.value <= today) setDate(event.target.value); }}/></label><div className="toolbar-spacer"/><span className="autosave-label"><span className={`status-led ${report.busy ? 'working' : report.dirty ? 'draft' : report.ready ? 'saved' : ''}`}/>{!isSupabaseConfigured ? 'Connection setup required' : !user ? 'Draft stays in this session' : state}</span><button className="outline-action" onClick={onPrint}><Printer/><span>PDF</span></button><Button onClick={onSave} className="primary-action" disabled={report.busy || (user !== null && report.status === 'Loading…')}><Save/>{user ? report.busy ? 'Saving…' : report.ready ? 'Save report' : report.status === 'Loading…' ? 'Loading…' : 'Retry connection' : 'Sign in to save'}</Button></div>
+    <div className="entry-toolbar"><label className="date-field"><CalendarDays/><span>Report date</span><input aria-label="Reporting date" type="date" value={date} max={today} onChange={event => { if (event.target.value && event.target.value <= today) setDate(event.target.value); }}/></label><div className="toolbar-spacer"/><span className="autosave-label"><span className={`status-led ${report.busy ? 'working' : report.dirty ? 'draft' : report.ready ? 'saved' : ''}`}/>{!isSupabaseConfigured ? 'Connection setup required' : !user ? 'Sign in to enter report data' : !canWrite ? 'Read-only report access' : state}</span><button className="outline-action" disabled={!user || !report.ready} onClick={onPrint}><Printer/><span>PDF</span></button><Button onClick={onSave} className="primary-action" disabled={report.busy || (user !== null && (!canWrite || report.status === 'Loading…'))}><Save/>{!user ? 'Sign in to save' : !canWrite ? 'Read-only access' : report.busy ? 'Saving…' : report.ready ? 'Save report' : report.status === 'Loading…' ? 'Loading…' : 'Retry connection'}</Button></div>
     {!isSupabaseConfigured && <div className="inline-alert warning"><AlertCircle/><span><strong>Supabase environment is not configured.</strong> The report can be drafted in this open session; saving requires a configured Supabase connection.</span></div>}
     {user && report.issue && <div className="inline-alert error"><AlertCircle/><span>{report.issue}</span><button onClick={report.retry}>Retry</button>{report.issue.includes('Another operator') && <button onClick={() => void report.reload()}>Reload latest</button>}</div>}
     {user && !report.ready && !report.issue && report.status === 'Load failed' && <div className="inline-alert warning"><Database/><span><strong>Report database contract is unavailable.</strong> The connected Supabase project has no public report tables at present. No changes will be reported as saved.</span></div>}
@@ -117,8 +119,8 @@ function DataEntryPage({ today, date, setDate, shift, setShift, entries, change,
     <div className="section-heading"><span>{selected.toUpperCase()} OVERVIEW</span><span className="section-heading-side">{completion}% entered</span></div>
     <div className="entry-kpis">{kpis.map(({ name, unit, value, icon: Icon }) => <article key={name}><span className="entry-kpi-icon"><Icon/></span><div><small>{name}</small><strong>{display(value)}</strong><span>{unit}</span></div></article>)}</div>
     <div className="section-heading"><span>PRODUCTION ENTRY</span><span className="section-heading-side"><BookOpen/> Shift sheet</span></div>
-    <ProductionSheet shift={shift} entries={entries} change={change}/>
-    <div className="entry-footer"><span><Clock3/> {user ? report.saved ? `Last saved ${new Date(report.saved).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })} IST` : 'No confirmed save for this report' : 'Sign in to access authorized report saving'} </span><span>{report.busy ? 'Saving changes…' : report.dirty ? 'Unsaved draft' : report.ready && report.saved ? 'All changes saved' : 'Unsaved changes are preserved while this page is open'}</span></div>
+    <ProductionSheet shift={shift} entries={entries} change={change} disabled={!canWrite || !report.ready || report.busy}/>
+    <div className="entry-footer"><span><Clock3/> {user ? report.saved ? `Last saved ${new Date(report.saved).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })} IST` : 'No confirmed save for this report' : 'Sign in to access authorized report entry'} </span><span>{report.busy ? 'Saving changes…' : report.dirty ? 'Unsaved draft' : report.ready && report.saved ? 'All changes saved' : user ? 'Unsaved changes are preserved while this page is open' : 'Sign in before entering data'}</span></div>
     {!user && isSupabaseConfigured && <button className="auth-hint" onClick={onSignIn}><ShieldCheck/> Operator sign-in is required for database access <ChevronRight/></button>}
   </>;
 }
@@ -136,6 +138,7 @@ function HistoryPage({ today, records, loading, error, user, onSignIn, onOpen, o
 
 function SettingsPage({ today, targets, setTargets, user, onSignIn }: { today: string; targets: { coal: number | null; ob: number | null }; setTargets: (value: { coal: number | null; ob: number | null }) => void; user: User | null; onSignIn: () => void }) {
   const [targetMessage, setTargetMessage] = useState('');
+  const [savingTargets, setSavingTargets] = useState(false);
   useEffect(() => {
     if (!user) return;
     void loadTargets(today, today).then(rows => {
@@ -145,17 +148,25 @@ function SettingsPage({ today, targets, setTargets, user, onSignIn }: { today: s
   }, [today, user, setTargets]);
   const saveTargets = async () => {
     if (user?.app_metadata.mtk_role !== 'admin') { setTargetMessage('Only administrators can save targets.'); return; }
+    if (targets.coal === null && targets.ob === null) { setTargetMessage('Enter at least one target before saving.'); return; }
+    if (![targets.coal, targets.ob].every(value => value === null || /^(?:\d{1,10})(?:\.\d{1,6})?$/.test(String(value)))) {
+      setTargetMessage('Targets must be non-negative numbers with up to 10 digits and 6 decimal places.');
+      return;
+    }
+    setSavingTargets(true);
     try {
       await saveTarget(today, targets.coal, targets.ob);
       setTargetMessage('Targets saved to Supabase.');
     } catch {
       setTargetMessage('Target save failed. Changes were not confirmed.');
+    } finally {
+      setSavingTargets(false);
     }
   };
   return <div className="settings-layout"><section className="settings-card"><div className="settings-title"><span><Settings2/></span><div><h2>Application</h2><p>Workspace identity and current setup.</p></div></div><dl><div><dt>Product</dt><dd>MTK Operations</dd></div><div><dt>Report format</dt><dd>MTK WISE SHIFTWISE DAILY PRODUCTION REPORT</dd></div><div><dt>Storage</dt><dd>Linked Supabase operational database</dd></div></dl></section>
     <section className="settings-card"><div className="settings-title"><span><Clock3/></span><div><h2>Reporting configuration</h2><p>Reference schedule from the source production workbook.</p></div></div><div className="shift-settings">{shifts.map((name, i) => <div key={name}><strong>{name}</strong><span>{hours[i]}</span></div>)}</div><div className="rollover-note"><CalendarDays/> Reporting date rollover: needs business confirmation <span>Third-shift convention unresolved</span></div></section>
-    <section className="settings-card"><div className="settings-title"><span><Gauge/></span><div><h2>Production targets</h2><p>Per-day coal and OB targets stored in Supabase.</p></div></div><div className="target-form"><label>Coal target <span>Ton / day</span><input type="number" min="0" inputMode="numeric" value={targets.coal ?? ''} onChange={event => setTargets({ ...targets, coal: event.target.value === '' ? null : Math.max(0, Number(event.target.value)) })}/></label><label>OB target <span>Cum. / day</span><input type="number" min="0" inputMode="numeric" value={targets.ob ?? ''} onChange={event => setTargets({ ...targets, ob: event.target.value === '' ? null : Math.max(0, Number(event.target.value)) })}/></label></div><button className="settings-access" disabled={!user || user.app_metadata.mtk_role !== 'admin'} onClick={() => void saveTargets()}>Save targets <ChevronRight/></button>{targetMessage && <div className="config-note">{targetMessage}</div>}</section>
-    <section className="settings-card"><div className="settings-title"><span><Database/></span><div><h2>Database connection</h2><p>Operational report storage status.</p></div></div><div className="database-state"><span className="status-led saved"/><div><strong>Connected to the linked Supabase project</strong><small>Report tables and <code>mtk_save</code> are protected by the migration&apos;s RLS and role policies.</small></div></div></section>
+    <section className="settings-card"><div className="settings-title"><span><Gauge/></span><div><h2>Production targets</h2><p>Per-day coal and OB targets stored in Supabase.</p></div></div><div className="target-form"><label>Coal target <span>Ton / day</span><input type="number" min="0" max="9999999999" step="0.000001" inputMode="decimal" disabled={savingTargets} value={targets.coal ?? ''} onChange={event => setTargets({ ...targets, coal: event.target.value === '' ? null : Math.max(0, Number(event.target.value)) })}/></label><label>OB target <span>Cum. / day</span><input type="number" min="0" max="9999999999" step="0.000001" inputMode="decimal" disabled={savingTargets} value={targets.ob ?? ''} onChange={event => setTargets({ ...targets, ob: event.target.value === '' ? null : Math.max(0, Number(event.target.value)) })}/></label></div><button className="settings-access" disabled={!user || user.app_metadata.mtk_role !== 'admin' || savingTargets} onClick={() => void saveTargets()}>{savingTargets ? 'Saving…' : 'Save targets'} <ChevronRight/></button>{targetMessage && <div className="config-note" role="status">{targetMessage}</div>}</section>
+    <section className="settings-card"><div className="settings-title"><span><Database/></span><div><h2>Database connection</h2><p>Operational report storage status.</p></div></div><div className="database-state"><span className={`status-led ${user ? 'saved' : 'draft'}`}/><div><strong>{user ? 'Authenticated Supabase session' : 'Sign in required to verify protected access'}</strong><small>Report tables and <code>mtk_save</code> are protected by the migration&apos;s RLS and role policies.</small></div></div></section>
     <section className="settings-card"><div className="settings-title"><span><ShieldCheck/></span><div><h2>Operator access</h2><p>Signed-in identity and assigned application role.</p></div></div><div className="database-state"><span className={`status-led ${user ? 'saved' : 'draft'}`}/><div><strong>{user?.email ?? 'No operator signed in'}</strong><small>Role: {user?.app_metadata.mtk_role ?? (user ? 'No role provided' : 'Sign-in required for protected reports')}</small></div></div><button className="settings-access" onClick={onSignIn}>{user ? 'Manage account' : 'Operator sign in'} <ChevronRight/></button></section>
   </div>;
 }

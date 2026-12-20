@@ -16,13 +16,6 @@ export async function targets(start:string,end:string){const list=[];for(let i=0
 
 export async function saveTarget(day:string,coalQty:number|null,obQty:number|null){
   const payload={day,coal_qty:coalQty,ob_qty:obQty,shift:null,source:null};
-  const {data:existing,error:findError}=await db().from('mtk_targets').select('id').eq('day',day).is('shift',null).is('source',null).maybeSingle();
-  if(findError)throw findError;
-  if(existing){
-    const {error}=await db().from('mtk_targets').update(payload).eq('id',existing.id);
-    if(error)throw error;
-  }else{
-    const {error}=await db().from('mtk_targets').insert(payload);
-    if(error)throw error;
-  }
+  const {error}=await db().from('mtk_targets').upsert(payload,{onConflict:'day,shift,source'});
+  if(error)throw error;
 }
