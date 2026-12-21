@@ -46,3 +46,7 @@ node_modules/
 .vercel/
 **/.vercel/
 *.tsbuildinfo
+
+# keep the placeholder template tracked (placeholders only, no secrets)
+!.env.example
+!**/.env.example
